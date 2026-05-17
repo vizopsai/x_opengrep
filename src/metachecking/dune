@@ -1,0 +1,15 @@
+(library
+ (public_name semgrep.metachecking)
+ (name semgrep_metachecking)
+ (wrapped false)
+ (libraries
+   pfff-lang_GENERIC-analyze
+   kcas_data
+
+   semgrep.core
+   semgrep.core_scan
+   semgrep.optimizing ; for regexp_prefilter stats
+   semgrep.engine.tests
+ )
+ (preprocess (pps ppx_profiling))
+)

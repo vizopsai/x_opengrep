@@ -1,0 +1,2 @@
+__VERSION__ = "1.21.0"
+__SEMGREP_VERSION__ = "1.100.0"
