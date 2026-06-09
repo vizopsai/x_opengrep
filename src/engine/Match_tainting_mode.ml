@@ -62,6 +62,8 @@ type fun_info = {
 
 let hook_setup_hook_function_taint_signature = ref None
 
+let last_computed_signature_db : Shape_and_sig.signature_database option ref = ref None
+
 (*****************************************************************************)
 (* Helpers *)
 (*****************************************************************************)
@@ -553,8 +555,11 @@ let check_rule per_file_formula_cache (rule : R.taint_rule) match_hook
           close_out full_dot_file;
           Log.debug (fun m -> m "FULL GRAPH: Wrote full call graph to call_graph_full.dot"); *)
           let relevant_graph =
-            Function_call_graph.compute_relevant_subgraph call_graph
-              source_functions sink_functions
+            if source_functions =*= [] && sink_functions =*= [] then
+              call_graph
+            else
+              Function_call_graph.compute_relevant_subgraph call_graph
+                source_functions sink_functions
           in
 
           (* Write call graph to dot file for debugging *)
@@ -666,6 +671,7 @@ let check_rule per_file_formula_cache (rule : R.taint_rule) match_hook
           (* Skip the "remaining functions" phase entirely - if a function isn't
              in the relevant subgraph, we don't need to analyze it *)
           let final_signature_db = signature_db_after_order in
+          last_computed_signature_db := Some final_signature_db;
           (Some final_signature_db, Some relevant_graph))
         else (
           (* Cross-function taint analysis disabled: use main branch behavior *)
@@ -912,6 +918,7 @@ let check_rules ~match_hook
                    ^ (rule.id |> fst |> Rule_ID.to_string))
                  (fun () ->
                    check_rule per_file_formula_cache rule match_hook
+                     ?signature_db:xconf.imported_signature_db
                      ?builtin_signature_db:rule_builtin_signature_db
                      ~shared_call_graph:rule_shared_call_graph xconf xtarget)))
   in

@@ -811,42 +811,71 @@ let get_fn_name (fn_id : fn_id) : IL.name option =
 let empty_signature_database () : signature_database =
   { signatures = FunctionMap.empty; object_mappings = [] }
 
+let fn_id_matches_by_name (id1 : fn_id) (id2 : fn_id) : bool =
+  let name_of opt =
+    match opt with
+    | None -> ""
+    | Some n -> fst n.IL.ident
+  in
+  let len1 = List.length id1 in
+  let len2 = List.length id2 in
+  if len1 <> len2 then false
+  else List.for_all2 (fun a b -> String.equal (name_of a) (name_of b)) id1 id2
+
+let find_by_name_fallback (db_sigs : SignatureSet.t FunctionMap.t)
+    (func_name : fn_id) : SignatureSet.t option =
+  FunctionMap.fold
+    (fun key sigs acc ->
+      match acc with
+      | Some _ -> acc
+      | None ->
+          if fn_id_matches_by_name key func_name then Some sigs else None)
+    db_sigs None
+
+let select_signature (sigs : SignatureSet.t) (func_name : fn_id) (arity : int)
+    : Signature.t option =
+  let total_sigs_card = SignatureSet.cardinal sigs in
+  Log.debug (fun m ->
+      let all_sigs = SignatureSet.elements sigs in
+      let sig_details = all_sigs |> List.map (fun s ->
+        Printf.sprintf "(arity=%d, params=%s)" s.arity
+          (s.sig_.params |> List.map (function Signature.P s -> "P(" ^ s ^ ")" | Signature.Other -> "Other") |> String.concat ",")
+      ) |> String.concat "; " in
+      m "LOOKUP_SIG: %s with arity=%d, found %d sigs: [%s]"
+        (show_fn_id func_name) arity total_sigs_card sig_details);
+  if total_sigs_card =*= 1 then
+    Some (SignatureSet.choose sigs).sig_
+  else
+    let filtered_sigs =
+      SignatureSet.filter (fun x -> Int.equal arity x.arity) sigs
+    in
+    let signatures_card = SignatureSet.cardinal filtered_sigs in
+    if signatures_card > 1 then
+      Log.debug (fun m ->
+          m "TAINT_SIG: There are several methods with the name %s the definition was ignored"
+            (show_fn_id func_name));
+    if signatures_card =*= 0 then
+      Log.info (fun m ->
+          m "No taint signature found for `%s' with arity %d" (show_fn_id func_name) arity);
+    if signatures_card =*= 1 then
+      Some (SignatureSet.choose filtered_sigs).sig_
+    else None
+
 let lookup_signature (db : signature_database) (func_name : fn_id) (arity : int)
     : Signature.t option =
   let signatures = FunctionMap.find_opt func_name db.signatures in
   match signatures with
   | Some sigs when not (SignatureSet.is_empty sigs) ->
-      let total_sigs_card = SignatureSet.cardinal sigs in
-      Log.debug (fun m ->
-          let all_sigs = SignatureSet.elements sigs in
-          let sig_details = all_sigs |> List.map (fun s ->
-            Printf.sprintf "(arity=%d, params=%s)" s.arity
-              (s.sig_.params |> List.map (function Signature.P s -> "P(" ^ s ^ ")" | Signature.Other -> "Other") |> String.concat ",")
-          ) |> String.concat "; " in
-          m "LOOKUP_SIG: %s with arity=%d, found %d sigs: [%s]"
-            (show_fn_id func_name) arity total_sigs_card sig_details);
-      (* If there's only one signature for this function name, return it regardless of arity *)
-      if total_sigs_card =*= 1 then
-        Some (SignatureSet.choose sigs).sig_
-      else
-        (* Multiple signatures - filter by arity *)
-        let filtered_sigs =
-          SignatureSet.filter (fun x -> Int.equal arity x.arity) sigs
-        in
-        let signatures_card = SignatureSet.cardinal filtered_sigs in
-        if signatures_card > 1 then
+      select_signature sigs func_name arity
+  | _ ->
+      (* Fallback: match by name only (handles imported sigs with FakeTok) *)
+      match find_by_name_fallback db.signatures func_name with
+      | Some sigs when not (SignatureSet.is_empty sigs) ->
           Log.debug (fun m ->
-              m "TAINT_SIG: There are several methods with the name %s the definition was ignored"
+              m "LOOKUP_SIG: name-based fallback matched for %s"
                 (show_fn_id func_name));
-        if signatures_card =*= 0 then
-          Log.info (fun m ->
-              m "No taint signature found for `%s' with arity %d" (show_fn_id func_name) arity);
-
-        (* If there is only one signature with the given arity, return it *)
-        if signatures_card =*= 1 then
-          Some (SignatureSet.choose filtered_sigs).sig_
-        else None
-  | _ -> None
+          select_signature sigs func_name arity
+      | _ -> None
 
 let add_signature (db : signature_database) (func_name : fn_id)
     (signature : extended_sig) : signature_database =

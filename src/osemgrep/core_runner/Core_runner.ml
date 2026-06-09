@@ -395,6 +395,8 @@ let core_scan_config_of_conf (conf : conf) : Core_scan_config.t =
         filter_irrelevant_rules;
         matching_explanations;
         taint_intrafile;
+        import_signatures_file = None;
+        export_signatures_file = None;
         strict;
         report_time = time_flag;
         (* set later in mk_core_run_for_osemgrep *)

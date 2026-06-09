@@ -53,7 +53,7 @@ type xconfig = {
    *)
   matching_explanations : bool;
   filter_irrelevant_rules : prefilter_config;
-
+  imported_signature_db : Shape_and_sig.signature_database option;
 }
 
 type env = {
@@ -128,4 +128,5 @@ let default_xconfig =
      * true when running as part of the regular code path (not testing code)
      *)
     filter_irrelevant_rules = NoPrefiltering;
+    imported_signature_db = None;
   }

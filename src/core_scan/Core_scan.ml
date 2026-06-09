@@ -801,6 +801,11 @@ let mk_target_handler (caps : < Cap.time_limit >) (config : Core_scan_config.t)
           rules? In particular, can we skip print_cli_progress? *)
       let xtarget = Xtarget.resolve parse_and_resolve_name target in
       let match_hook _ = () in
+      let imported_sig_db =
+        match config.import_signatures_file with
+        | Some path -> Some (Interfile_sig_io.import_signatures path)
+        | None -> None
+      in
       let xconf =
         {
           Match_env.config = { Rule_options.default with taint_intrafile = config.taint_intrafile };
@@ -809,6 +814,7 @@ let mk_target_handler (caps : < Cap.time_limit >) (config : Core_scan_config.t)
           matching_conf = config.matching_conf;
           matching_explanations = config.matching_explanations;
           filter_irrelevant_rules = prefilter_cache_opt;
+          imported_signature_db = imported_sig_db;
         }
       in
       let rules, dependency_match_table = sca_rules_filtering target rules in
@@ -888,6 +894,23 @@ let scan_exn (caps : < caps ; .. >) (config : Core_scan_config.t)
   (* TODO: Delete any lockfile-only findings whose rule produced a code+lockfile
      finding in that lockfile in scanned_targets?
   *)
+
+  (* Export computed taint signatures if requested *)
+  (match config.export_signatures_file with
+  | Some path ->
+      let source_file =
+        match targets with
+        | target :: _ -> Target.internal_path target |> Fpath.to_string
+        | [] -> "<unknown>"
+      in
+      (match !Match_tainting_mode.last_computed_signature_db with
+      | Some db ->
+          Interfile_sig_io.export_signatures db source_file path
+      | None when config.taint_intrafile ->
+          let empty_db = Shape_and_sig.empty_signature_database () in
+          Interfile_sig_io.export_signatures empty_db source_file path
+      | None -> ())
+  | None -> ());
 
   (* the OSS engine was invoked so no interfile langs *)
   let interfile_languages_used = [] in
