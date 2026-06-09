@@ -1,5 +1,9 @@
 val hook_setup_hook_function_taint_signature :
   (Rule.taint_rule -> Taint_rule_inst.t -> Xtarget.t -> unit) option ref
+
+val last_computed_signature_db : Shape_and_sig.signature_database option ref
+(** Stores the last computed signature database after taint analysis.
+    Used by the interfile bridge to export signatures. *)
 (** This is used for intra-file inter-procedural taint-tracking, and the idea is
   * that this hook will do top-sorting and infer the signature of each function
   * in the file, and while doing this it will also setup

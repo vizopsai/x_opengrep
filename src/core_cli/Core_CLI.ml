@@ -91,6 +91,10 @@ let equivalences_file = ref None
 (* intrafile tainting mode *)
 let taint_intrafile = ref Core_scan_config.default.taint_intrafile
 
+(* interfile taint signature import/export *)
+let import_signatures_file = ref Core_scan_config.default.import_signatures_file
+let export_signatures_file = ref Core_scan_config.default.export_signatures_file
+
 (* ------------------------------------------------------------------------- *)
 (* limits *)
 (* ------------------------------------------------------------------------- *)
@@ -346,6 +350,8 @@ let mk_config () : Core_scan_config.t =
     ncores = !ncores;
     filter_irrelevant_rules = !filter_irrelevant_rules;
     taint_intrafile = !taint_intrafile;
+    import_signatures_file = !import_signatures_file;
+    export_signatures_file = !export_signatures_file;
     engine_config = Engine_config.default;
   }
 
@@ -673,6 +679,12 @@ let options caps (actions : unit -> Arg_.cmdline_actions) =
     ( "-taint_intrafile",
       Arg.Set taint_intrafile,
       " activate intrafile tainting mode" );
+    ( "-import_signatures",
+      Arg.String (fun path -> import_signatures_file := Some path),
+      " <path> load pre-computed taint signatures from JSON" );
+    ( "-export_signatures",
+      Arg.String (fun path -> export_signatures_file := Some path),
+      " <path> export computed taint signatures to JSON" );
   ]
   @ Flag_parsing_cpp.cmdline_flags_macrofile ()
   (* inlining of: Common2.cmdline_flags_devel () @ *)
